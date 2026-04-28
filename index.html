@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="en" class="h-full">
+ <head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Coin Ramp Tycoon</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/lucide@0.263.0/dist/umd/lucide.min.js"></script>
+  <script src="/_sdk/element_sdk.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600;700&amp;display=swap" rel="stylesheet">
+  <style>
+* { font-family: 'Fredoka', sans-serif; }
+
+@keyframes coinRoll {
+  0% { offset-distance: 0%; transform: rotate(0deg); }
+  100% { offset-distance: 100%; transform: rotate(720deg); }
+}
+
+.ramp-path {
+  offset-path: path('M 60 30 Q 150 30 180 80 Q 210 130 260 150 Q 310 170 340 210');
+}
+
+.coin-anim {
+  animation: coinRoll var(--coin-speed, 3s) linear infinite;
+}
+
+@keyframes gearSpin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+.gear-spinning {
+  animation: gearSpin 0.6s linear;
+}
+
+@keyframes coinPop {
+  0% { transform: scale(0.5) translateY(0); opacity: 1; }
+  100% { transform: scale(1.2) translateY(-40px); opacity: 0; }
+}
+
+.coin-pop {
+  animation: coinPop 0.7s ease-out forwards;
+  pointer-events: none;
+}
+
+@keyframes shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+.shop-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 8px 25px rgba(0,0,0,0.3);
+}
+
+.shop-card { transition: transform 0.2s, box-shadow 0.2s; }
+
+@keyframes rampBounce {
+  0%,100% { transform: scaleY(1); }
+  50% { transform: scaleY(1.02); }
+}
+</style>
+  <style>body { box-sizing: border-box; }</style>
+  <script src="/_sdk/data_sdk.js" type="text/javascript"></script>
+ </head>
+ <body class="h-full overflow-auto bg-[#1a1028]">
+  <div id="app" class="w-full h-full flex flex-col" style="min-height:100%;"><!-- Header -->
+   <header class="flex items-center justify-between px-4 py-3 bg-[#2a1a3e] border-b-2 border-[#f5a623]">
+    <h1 id="gameTitle" class="text-xl font-bold text-[#f5a623] tracking-wide">🪙 Coin Ramp Tycoon</h1>
+    <div class="flex items-center gap-2 bg-[#1a1028] px-4 py-2 rounded-full border border-[#f5a623]/40"><span class="text-2xl">🪙</span> <span id="coinDisplay" class="text-[#f5a623] font-bold text-lg">0</span>
+    </div>
+   </header>
+   <div class="flex-1 flex flex-col lg:flex-row gap-3 p-3"><!-- Left: Ramp + Gear -->
+    <div class="flex-1 flex flex-col gap-3 min-w-0"><!-- Ramp Area -->
+     <div class="bg-[#2a1a3e] rounded-2xl p-4 border border-[#f5a623]/20 flex-1 flex flex-col items-center justify-center relative overflow-hidden" style="min-height:220px;">
+      <p class="text-[#f5a623]/50 text-xs absolute top-3 left-3">RAMP</p>
+      <svg viewbox="0 0 400 260" class="w-full max-w-md" style="max-height:220px;"><!-- Ramp --> <path d="M 50 20 Q 150 20 180 75 Q 210 130 260 150 Q 310 170 350 220" stroke="#f5a623" stroke-width="6" fill="none" stroke-linecap="round" /> <path d="M 50 35 Q 150 35 185 90 Q 215 145 265 163 Q 315 180 355 230" stroke="#d4891a" stroke-width="4" fill="none" stroke-linecap="round" opacity="0.4" /> <!-- Bucket --> <rect x="330" y="218" width="50" height="30" rx="5" fill="#f5a623" opacity="0.7" /> <text x="355" y="238" text-anchor="middle" fill="#1a1028" font-size="14" font-weight="bold">
+        💰
+       </text> <!-- Coins on ramp --> <g id="rampCoins"></g>
+      </svg>
+      <div id="perSecLabel" class="text-[#f5a623]/60 text-sm mt-1">
+       +0 /sec
+      </div>
+     </div><!-- Gear Button -->
+     <div class="bg-[#2a1a3e] rounded-2xl p-5 border border-[#f5a623]/20 flex flex-col items-center gap-3">
+      <p class="text-[#f5a623]/50 text-xs">TAP THE GEAR TO EARN</p><button id="gearBtn" class="relative w-28 h-28 rounded-full bg-gradient-to-br from-[#f5a623] to-[#d4891a] flex items-center justify-center shadow-lg shadow-[#f5a623]/30 active:scale-95 transition-transform cursor-pointer border-4 border-[#ffcc5c] select-none" aria-label="Spin gear to earn coins">
+       <svg id="gearSvg" viewbox="0 0 100 100" class="w-20 h-20" fill="#1a1028"><path d="M50 10 L55 20 L65 15 L62 27 L73 25 L67 36 L78 38 L70 46 L80 52 L69 55 L75 65 L63 62 L65 73 L55 67 L52 78 L47 67 L38 73 L40 62 L28 65 L33 55 L22 52 L32 46 L22 38 L34 36 L27 25 L38 27 L35 15 L45 20 Z" /> <circle cx="50" cy="46" r="12" fill="#2a1a3e" />
+       </svg>
+       <div id="coinPopContainer" class="absolute inset-0 pointer-events-none"></div></button>
+      <div class="text-[#ffcc5c] font-bold text-sm">
+       +<span id="clickValueLabel">1</span> per click
+      </div>
+     </div>
+    </div><!-- Right: Shop -->
+    <div class="lg:w-80 bg-[#2a1a3e] rounded-2xl p-4 border border-[#f5a623]/20 flex flex-col overflow-hidden">
+     <h2 class="text-[#f5a623] font-bold text-lg mb-3 flex items-center gap-2">🛒 Shop</h2>
+     <div id="shopList" class="flex flex-col gap-2 overflow-y-auto flex-1 pr-1"></div>
+    </div>
+   </div>
+  </div>
+  <script>
+// Game State
+let coins = 0;
+let clickValue = 1;
+let coinsPerSec = 0;
+let rampSpeed = 3;
+
+const upgrades = [
+  { id:'click1', name:'Better Gear', desc:'Double click value', icon:'⚙️', baseCost:10, cost:10, owned:0, type:'click', value:1, maxOwn:20 },
+  { id:'ramp1', name:'Steeper Ramp', desc:'+1 coin/sec', icon:'📐', baseCost:25, cost:25, owned:0, type:'passive', value:1, maxOwn:50 },
+  { id:'grease', name:'Coin Grease', desc:'Faster ramp speed', icon:'🧴', baseCost:50, cost:50, owned:0, type:'speed', value:0.3, maxOwn:8 },
+  { id:'magnet', name:'Coin Magnet', desc:'+5 coins/sec', icon:'🧲', baseCost:200, cost:200, owned:0, type:'passive', value:5, maxOwn:30 },
+  { id:'gold', name:'Gold Plating', desc:'+5 click value', icon:'✨', baseCost:500, cost:500, owned:0, type:'click', value:5, maxOwn:15 },
+  { id:'auto', name:'Auto Clicker', desc:'+20 coins/sec', icon:'🤖', baseCost:1500, cost:1500, owned:0, type:'passive', value:20, maxOwn:20 },
+];
+
+function formatNum(n) {
+  if (n >= 1e6) return (n/1e6).toFixed(1)+'M';
+  if (n >= 1e3) return (n/1e3).toFixed(1)+'K';
+  return Math.floor(n).toString();
+}
+
+function updateUI() {
+  document.getElementById('coinDisplay').textContent = formatNum(coins);
+  document.getElementById('clickValueLabel').textContent = clickValue;
+  document.getElementById('perSecLabel').textContent = `+${formatNum(coinsPerSec)} /sec`;
+  renderShop();
+}
+
+function renderShop() {
+  const list = document.getElementById('shopList');
+  upgrades.forEach((u, i) => {
+    let card = document.getElementById('shop-'+u.id);
+    const maxed = u.owned >= u.maxOwn;
+    const canBuy = coins >= u.cost && !maxed;
+    if (!card) {
+      card = document.createElement('button');
+      card.id = 'shop-'+u.id;
+      card.className = 'shop-card w-full text-left rounded-xl p-3 border transition-all';
+      card.addEventListener('click', () => buyUpgrade(i));
+      list.appendChild(card);
+    }
+    card.disabled = !canBuy;
+    card.style.borderColor = canBuy ? '#f5a623' : '#444';
+    card.style.background = canBuy ? '#3a2a52' : '#221535';
+    card.style.opacity = maxed ? '0.5' : '1';
+    card.style.cursor = canBuy ? 'pointer' : 'default';
+    card.innerHTML = `
+      <div class="flex items-center gap-3">
+        <span class="text-2xl">${u.icon}</span>
+        <div class="flex-1 min-w-0">
+          <div class="flex justify-between items-center">
+            <span class="text-white font-semibold text-sm">${u.name}</span>
+            <span class="text-[#f5a623]/60 text-xs">${u.owned}/${u.maxOwn}</span>
+          </div>
+          <p class="text-[#f5a623]/50 text-xs">${u.desc}</p>
+        </div>
+        <div class="text-right">
+          <div class="text-[#f5a623] font-bold text-sm">${maxed ? 'MAX' : '🪙'+formatNum(u.cost)}</div>
+        </div>
+      </div>`;
+  });
+}
+
+function buyUpgrade(i) {
+  const u = upgrades[i];
+  if (coins < u.cost || u.owned >= u.maxOwn) return;
+  coins -= u.cost;
+  u.owned++;
+  u.cost = Math.floor(u.baseCost * Math.pow(1.4, u.owned));
+  if (u.type === 'click') clickValue += u.value;
+  if (u.type === 'passive') coinsPerSec += u.value;
+  if (u.type === 'speed') {
+    rampSpeed = Math.max(0.5, rampSpeed - u.value);
+    updateRampCoins();
+  }
+  updateUI();
+}
+
+// Gear click
+const gearBtn = document.getElementById('gearBtn');
+const gearSvg = document.getElementById('gearSvg');
+const popContainer = document.getElementById('coinPopContainer');
+
+gearBtn.addEventListener('click', () => {
+  coins += clickValue;
+  // Spin animation
+  gearSvg.classList.remove('gear-spinning');
+  void gearSvg.offsetWidth;
+  gearSvg.classList.add('gear-spinning');
+  // Pop coin
+  const pop = document.createElement('div');
+  pop.className = 'coin-pop absolute text-xl';
+  pop.style.left = (30 + Math.random()*40) + '%';
+  pop.style.top = '20%';
+  pop.textContent = '+' + clickValue;
+  pop.style.color = '#ffcc5c';
+  pop.style.fontWeight = 'bold';
+  popContainer.appendChild(pop);
+  setTimeout(() => pop.remove(), 700);
+  updateUI();
+});
+
+// Ramp coin animation
+const rampCoinsEl = document.getElementById('rampCoins');
+let coinSlots = [];
+
+function updateRampCoins() {
+  const count = Math.min(5, 1 + Math.floor(coinsPerSec / 5));
+  rampCoinsEl.innerHTML = '';
+  coinSlots = [];
+  for (let i = 0; i < count; i++) {
+    const c = document.createElementNS('http://www.w3.org/2000/svg','circle');
+    c.setAttribute('r','8');
+    c.setAttribute('fill','#f5a623');
+    c.setAttribute('stroke','#d4891a');
+    c.setAttribute('stroke-width','2');
+    c.classList.add('ramp-path','coin-anim');
+    c.style.setProperty('--coin-speed', rampSpeed + 's');
+    c.style.animationDelay = (i * (rampSpeed / count)) + 's';
+    rampCoinsEl.appendChild(c);
+  }
+}
+
+// Passive income
+setInterval(() => {
+  if (coinsPerSec > 0) {
+    coins += coinsPerSec / 10;
+    updateUI();
+  }
+}, 100);
+
+updateRampCoins();
+updateUI();
+
+// Element SDK
+const defaultConfig = {
+  game_title: 'Coin Ramp Tycoon',
+  background_color: '#1a1028',
+  surface_color: '#2a1a3e',
+  accent_color: '#f5a623',
+  text_color: '#ffffff',
+  font_family: 'Fredoka'
+};
+
+function applyConfig(config) {
+  const bg = config.background_color || defaultConfig.background_color;
+  const sf = config.surface_color || defaultConfig.surface_color;
+  const ac = config.accent_color || defaultConfig.accent_color;
+  const tc = config.text_color || defaultConfig.text_color;
+  const ff = config.font_family || defaultConfig.font_family;
+  const title = config.game_title || defaultConfig.game_title;
+
+  document.body.style.background = bg;
+  document.getElementById('gameTitle').textContent = '🪙 ' + title;
+  document.getElementById('gameTitle').style.color = ac;
+  document.querySelectorAll('[class*="bg-[#2a1a3e]"]').forEach(el => el.style.background = sf);
+  document.querySelectorAll('[class*="text-white"]').forEach(el => el.style.color = tc);
+  document.body.style.fontFamily = ff + ', Fredoka, sans-serif';
+}
+
+window.elementSdk.init({
+  defaultConfig,
+  onConfigChange: async (config) => applyConfig(config),
+  mapToCapabilities: (config) => ({
+    recolorables: [
+      { get: () => config.background_color || defaultConfig.background_color, set: (v) => { config.background_color = v; window.elementSdk.setConfig({background_color:v}); }},
+      { get: () => config.surface_color || defaultConfig.surface_color, set: (v) => { config.surface_color = v; window.elementSdk.setConfig({surface_color:v}); }},
+      { get: () => config.text_color || defaultConfig.text_color, set: (v) => { config.text_color = v; window.elementSdk.setConfig({text_color:v}); }},
+      { get: () => config.accent_color || defaultConfig.accent_color, set: (v) => { config.accent_color = v; window.elementSdk.setConfig({accent_color:v}); }},
+    ],
+    borderables: [],
+    fontEditable: { get: () => config.font_family || defaultConfig.font_family, set: (v) => { config.font_family = v; window.elementSdk.setConfig({font_family:v}); }},
+    fontSizeable: undefined
+  }),
+  mapToEditPanelValues: (config) => new Map([
+    ['game_title', config.game_title || defaultConfig.game_title]
+  ])
+});
+
+lucide.createIcons();
+</script>
+ <script>(function(){function c(){var b=a.contentDocument||a.contentWindow.document;if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'9f394b29d3b3c3f3',t:'MTc3NzQxMzE0Mi4wMDAwMDA='};var a=document.createElement('script');a.nonce='';a.src='/cdn-cgi/challenge-platform/scripts/jsd/main.js';document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>
